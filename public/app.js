@@ -6,6 +6,7 @@ const dialog = document.querySelector('#photo-dialog');
 let session = null, step = 0, live = false, uploading = false, replaceId = null;
 let screen = 'home', students = [], trash = [], folder = null, levelTestAvailable = false;
 let authRequired = false, authConfigured = false, demoMode = false, maxQuestions = 100, pollTimer = null, reelHandle = null;
+let uploadMaxBytes = null;
 const drafts = new Map();
 const dirtyRequests = new Map();
 const busy = new Set();
@@ -192,7 +193,33 @@ async function ensureSession(demo = false) {
   if (!form.reportValidity()) throw new Error('학생 별명과 숙제 회차를 입력해 주세요.');
   session = await api('/api/sessions', { studentId: folder.student.id, nickname, lesson }); remember();
 }
-function readFile(file) {
+async function resizePhoto(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const image = new Image();
+    image.src = url;
+    await image.decode();
+    const canvas = document.createElement('canvas');
+    const context = canvas.getContext('2d');
+    for (const maxSide of [2400, 1800, 1400]) {
+      const scale = Math.min(1, maxSide / Math.max(image.naturalWidth, image.naturalHeight));
+      canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+      canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+      context.fillStyle = '#fff';
+      context.fillRect(0, 0, canvas.width, canvas.height);
+      context.drawImage(image, 0, 0, canvas.width, canvas.height);
+      const photo = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.9));
+      if (photo && photo.size <= uploadMaxBytes) return photo;
+    }
+  } catch {
+    throw new Error('사진을 읽지 못했습니다. JPG 또는 PNG 사진을 선택해 주세요.');
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+  throw new Error('사진이 너무 큽니다. 더 작은 사진을 선택해 주세요.');
+}
+async function readFile(file) {
+  if (uploadMaxBytes && file.size > uploadMaxBytes) file = await resizePhoto(file);
   return new Promise((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result).split(',')[1]); reader.onerror = () => reject(new Error('사진을 읽지 못했습니다.')); reader.readAsDataURL(file); });
 }
 async function addPhotos(files) {
@@ -338,8 +365,11 @@ document.addEventListener('input', event => {
 photos.addEventListener('change', () => addPhotos(photos.files));
 replacement.addEventListener('change', async () => {
   const file = replacement.files[0]; if (!file) return;
-  if (file.size > 12 * 1024 * 1024) return notice('사진 한 장은 12MB 이하로 선택하세요.');
-  await recordAction(replaceId, 'replace', { name: file.name, data: await readFile(file) }); replacement.value = '';
+  try {
+    if (file.size > 12 * 1024 * 1024) return notice('사진 한 장은 12MB 이하로 선택하세요.');
+    await recordAction(replaceId, 'replace', { name: file.name, data: await readFile(file) });
+  } catch (error) { notice(error.message); }
+  finally { replacement.value = ''; }
 });
 document.querySelector('#close-photo').addEventListener('click', () => dialog.close());
 document.querySelector('#zoom-range').addEventListener('input', event => {
@@ -349,6 +379,7 @@ document.querySelector('#zoom-range').addEventListener('input', event => {
 
 try {
   const config = await api('/api/config'); live = config.live; levelTestAvailable = config.levelTestAvailable; authRequired = config.authRequired; authConfigured = config.authConfigured; demoMode = config.demo; maxQuestions = config.maxQuestions || 100;
+  uploadMaxBytes = config.uploadMaxBytes;
   if (!authRequired) [students, trash] = await Promise.all([api('/api/students'), api('/api/trash')]);
 } catch { notice('서버에 연결할 수 없습니다. 새로고침 후 다시 시도하세요.'); }
 render();

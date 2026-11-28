@@ -2,7 +2,9 @@
   "name": "tutoring-mobile",
   "version": "1.0.0",
   "private": true,
-  "engines": { "node": ">=24" },
+  "engines": {
+    "node": ">=24"
+  },
   "description": "Korean CSAT tutoring mobile MVP",
   "main": "server.js",
   "directories": {
@@ -24,6 +26,7 @@
   "type": "module",
   "dependencies": {
     "@remotion/player": "^4.0.547",
+    "@vercel/queue": "^0.11.0",
     "katex": "^0.19.1",
     "mathjax-full": "^3.2.1",
     "openai": "^7.65.0",
@@ -36,7 +39,12 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.6.1",
     "esbuild": "^0.28.2",
     "jsdom": "^31.0.1"
+  },
+  "overrides": {
+    "@vercel/queue": { "minimatch": "^11.0.1" },
+    "@vercel/cli-config": { "zod": "$zod" }
   }
 }

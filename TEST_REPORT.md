@@ -2,6 +2,8 @@
 
 Date: 2026-11-28. Development host: macOS, Node.js 26.10. This checkout implements the original Korean mobile workflow, student folders, and the original-solution reel addendum.
 
+The hosting update adds two tests. The Supabase migration runs in an embedded PostgreSQL instance and verifies private storage, role restrictions, stale-writer rejection, and the shared cost limit. The hosted workflow test uses the actual server and persistence adapter, with local PostgreSQL and simulated Supabase HTTP and queue delivery. It checks login, photo retrieval, continuation across separate function invocations, approval, PDF export, and demo isolation. These tests use no hosted credentials or API credits.
+
 ## Automated results
 
 `npm test`: **28 tests passed, 0 failed**. The command builds the trusted frontend player before running tests.

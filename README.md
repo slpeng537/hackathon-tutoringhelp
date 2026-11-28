@@ -62,6 +62,15 @@ Keep the server running, connect the phone and Mac to the same Wi-Fi, and open `
 
 After **학습지 PDF 열기**, use Share → Save to Files on iOS or Download/Save on Android. Physical-phone saving and native Korean speech remain unverified in this environment.
 
+## Vercel and Supabase
+
+1. In the Supabase project for `https://yvaqykivhydixrnkjppp.supabase.co`, enable **Deploy to production** in the GitHub integration for `main` and check that `20261128060000_tutor_hosting.sql` has been applied. If applying the migration manually, use `supabase db push` against the linked project so Supabase records the migration. [Supabase GitHub integration](https://supabase.com/docs/guides/deployment/branching/github-integration)
+2. In Vercel, link the GitHub repository with `main` as the production branch. Use the **Other** framework preset and Node.js 24. `vercel.json` defines the build command, static output, API, and queue consumer. The project needs Fluid Compute and OIDC enabled for Vercel Queues. [Vercel Queues](https://vercel.com/docs/queues)
+3. Set `SUPABASE_URL`, `SUPABASE_SECRET_KEY`, `APP_PASSWORD`, and `OPENAI_API_KEY` in the Vercel **Production** environment, then deploy from `main`. Set them for **Preview** too if testing a preview deployment. Supabase and OpenAI keys are read only in server functions. The demo works without OpenAI. Hosted authentication always uses secure cookies.
+4. Open `/api/health` on the deployment and expect `{"ok":true,"storage":"supabase"}`. Open the site on a phone, choose **샘플 작업실 체험**, and check the bundled photo through approval and PDF export.
+
+Hosted folders and approvals use Supabase, and photos use the private `tutor-private` bucket. Preview and production use separate workspaces. Existing local folders stay on the local server. Hosted trash supports restore from the app. The local purge command only works on local data. To enable the fixed download in production, upload the real `level-test.pdf` to the root of the private `tutor-private` bucket.
+
 ## Tests
 
 ```sh
