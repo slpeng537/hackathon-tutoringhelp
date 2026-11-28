@@ -1,0 +1,92 @@
+import { test, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile, writeFile, mkdir } from 'node:fs/promises';
+import { createApp } from '../server.js';
+import { sampleSource } from '../lib/demo.js';
+
+delete process.env.OPENAI_API_KEY;
+const server = createApp({ dataDir: null, auth: false });
+await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+const url = `http://127.0.0.1:${server.address().port}`;
+after(() => server.close());
+async function request(path, data, status = 200) {
+  const response = await fetch(url + path, data === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
+  const value = await response.json();
+  assert.equal(response.status, status, JSON.stringify(value)); return value;
+}
+test('full keyless workflow, phone photo upload, independent decisions, export and invalidation', async () => {
+  let s = await request('/api/sessions', { nickname: '민준', lesson: '11월 4주차 · 미분' }, 201);
+  const path = `/api/sessions/${s.id}`;
+  await request(`${path}/pdf`, undefined, 422);
+  s = await request(`${path}/sample`, {});
+  // Gallery upload of the actual bundled PNG is recognized by content hash.
+  const sample = await readFile(new URL('../public/assets/sample-homework.png', import.meta.url));
+  s = await request(`${path}/photos`, { images: [{ name: '갤러리 사진.png', data: sample.toString('base64') }] });
+  assert.equal(s.records.length, 2);
+  assert.equal(s.records[1].source.question, sampleSource.question);
+  const [a, b] = s.records.map(r => `${path}/records/${r.id}`);
+  await request(`${a}/generate`, {}, 422);
+  for (const p of [a, b]) { await request(`${p}/confirm`, sampleSource); await request(`${p}/analyze`, {}); }
+  s = await request(`${a}/generate`, { mode: 'numbers' });
+  assert.equal(s.records[0].verification.status, 'passed');
+  await request(`${a}/approve`, {}, 422);
+  s = await request(`${a}/approve`, { reviewAcknowledged: true });
+  s = await request(`${b}/generate`, { mode: 'type' });
+  s = await request(`${b}/exclude`, {});
+  assert.equal(s.records[0].approved, true);
+  assert.equal(s.records[1].excluded, true);
+  const response = await fetch(url + `${path}/pdf`);
+  assert.equal(response.headers.get('content-type'), 'application/pdf');
+  const pdf = Buffer.from(await response.arrayBuffer());
+  assert.equal(pdf.subarray(0, 4).toString(), '%PDF');
+  await mkdir(new URL('../output/pdf/', import.meta.url), { recursive: true });
+  await writeFile(new URL('../output/pdf/verified-worksheet.pdf', import.meta.url), pdf);
+  s = await request(`${a}/generate`, { mode: 'numbers' });
+  assert.equal(s.records[0].approved, false);
+  await request(`${path}/pdf`, undefined, 422);
+  await request(`${a}/approve`, { reviewAcknowledged: true });
+  s = await request(`${a}/invalidate`, { kind: 'candidate' });
+  assert.equal(s.records[0].approved, false);
+  await request(`${a}/approve`, { reviewAcknowledged: true }, 422);
+  s = await request(`${a}/edit`, { ...s.records[0].candidate, question: s.records[0].candidate.question.replace('x^3-3x+6', 'x^3+3x') });
+  assert.equal(s.records[0].verification.status, 'blocked');
+  await request(`${a}/approve`, { reviewAcknowledged: true }, 422);
+  s = await request(`${a}/generate`, { mode: 'numbers' });
+  await request(`${a}/approve`, { reviewAcknowledged: true });
+  s = await request(`${a}/mode`, { mode: 'type' });
+  assert.equal(s.records[0].approved, false);
+  assert.equal(s.records[0].candidate, null);
+  assert.equal(s.records[1].excluded, true);
+});
+test('unknown uploads never get sample answers; invalid photo and malformed requests rejected', async () => {
+  const s = await request('/api/sessions', { nickname: '검증 학생', lesson: '실제 사진' }, 201);
+  const path = `/api/sessions/${s.id}`;
+  await request(`${path}/photos`, { images: [{ name: '가짜.jpg', data: Buffer.from('not an image').toString('base64') }] }, 415);
+  const sharp = (await import('sharp')).default;
+  const image = await sharp({ create: { width: 100, height: 100, channels: 3, background: 'white' } }).png().toBuffer();
+  const result = await request(`${path}/photos`, { images: [{ name: '다른 사진.png', data: image.toString('base64') }] });
+  assert.equal(result.records[0].source, null);
+  assert.match(result.records[0].error, /API 키/);
+  await request(`${path}/records/${result.records[0].id}/confirm`, sampleSource, 422);
+  await request('/api/sessions', { nickname: '', lesson: '' }, 422);
+  await request('/api/sessions/missing', undefined, 404);
+  const response = await fetch(url + '/api/sessions', { method: 'POST', headers: { Origin: 'http://evil.invalid', 'Content-Type': 'application/json' }, body: '{}' });
+  assert.equal(response.status, 403);
+});
+test('edits to the original cannot reuse a demo analysis', async () => {
+  let s = await request('/api/sessions', { nickname: '수정 학생', lesson: '샘플 변경' }, 201);
+  const path = `/api/sessions/${s.id}`;
+  s = await request(`${path}/sample`, {});
+  const p = `${path}/records/${s.records[0].id}`;
+  s = await request(`${p}/confirm`, sampleSource);
+  s = await request(`${p}/analyze`, {});
+  s = await request(`${p}/generate`, {});
+  s = await request(`${p}/approve`, { reviewAcknowledged: true });
+  s = await request(`${p}/invalidate`, { kind: 'source' });
+  assert.equal(s.records[0].confirmed, false);
+  assert.equal(s.records[0].approved, false);
+  const modified = { ...sampleSource, question: sampleSource.question.replace('-3x', '-12x') };
+  await request(`${p}/confirm`, modified);
+  await request(`${p}/analyze`, {}, 503);
+  await request(`${p}/generate`, {}, 422);
+});

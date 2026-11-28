@@ -1,0 +1,30 @@
+name: App checks
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      check_model_access:
+        description: Verify model access using the Actions secret (no generation)
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: node scripts/check-secrets.mjs
+      - name: Optional model access check
+        if: github.event_name == 'workflow_dispatch' && inputs.check_model_access
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          OPENAI_MODEL: gpt-6-luna
+        run: node scripts/check-model.mjs
