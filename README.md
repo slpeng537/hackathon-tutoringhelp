@@ -69,6 +69,8 @@ After **학습지 PDF 열기**, use Share → Save to Files on iOS or Download/S
 3. Set `SUPABASE_URL`, `SUPABASE_SECRET_KEY`, `APP_PASSWORD`, and `OPENAI_API_KEY` in the Vercel **Production** environment, then deploy from `main`. Set them for **Preview** too if testing a preview deployment. The Supabase integration's `NEXT_PUBLIC_SUPABASE_URL` and legacy `SUPABASE_SERVICE_ROLE_KEY` can also supply the URL and server key. Supabase and OpenAI keys are read only in server functions. The demo works without OpenAI. Hosted authentication always uses secure cookies.
 4. Open `/api/health` on the deployment and expect `{"ok":true,"storage":"supabase"}`. Open the site on a phone, choose **샘플 작업실 체험**, and check the bundled photo through approval and PDF export.
 
+If the health check returns 503, filter Vercel runtime logs for `tutor.supabase`. The logs show configuration presence, upstream status, and checks for the required database tables and private bucket. The health check verifies the schema created by the migration. Supabase's deployment history records whether the migration itself ran.
+
 Hosted folders and approvals use Supabase, and photos use the private `tutor-private` bucket. Preview and production use separate workspaces. Existing local folders stay on the local server. Hosted trash supports restore from the app. The local purge command only works on local data. To enable the fixed download in production, upload the real `level-test.pdf` to the root of the private `tutor-private` bucket.
 
 ## Tests

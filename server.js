@@ -115,8 +115,15 @@ export function createApp({ dataDir = process.env.DATA_DIR || resolve(root, 'dat
       const url = new URL(req.url, 'http://localhost');
       const path = url.pathname;
       if (req.method === 'POST' && req.headers.origin && new URL(req.headers.origin).host !== req.headers.host) fail(403, '다른 사이트에서는 요청할 수 없습니다.');
+      if (path === '/api/health' && req.method === 'GET') {
+        try { await supabase?.ready(); }
+        catch (error) {
+          const reason = ['authentication', 'bucket', 'schema', 'connection'].includes(error.reason) ? error.reason : 'upstream';
+          return json(res, 503, { ok: false, reason, error: '저장소에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요.' });
+        }
+        return json(res, 200, { ok: true, storage: supabase ? 'supabase' : 'local' });
+      }
       const identity = auth ? await authentication.identify(req) : { id: 'test', demo: false };
-      if (path === '/api/health' && req.method === 'GET') { await supabase?.ready(); return json(res, 200, { ok: true, storage: supabase ? 'supabase' : 'local' }); }
       if (path === '/api/config' && req.method === 'GET') return json(res, 200, { live: !!process.env.OPENAI_API_KEY && !!identity && !identity.demo, authRequired: auth && !identity, authConfigured: authentication.configured, demo: !!identity?.demo, levelTestAvailable: !!identity && !identity.demo && isPdf(await levelTest()), uploadMaxBytes: supabase ? 3_000_000 : null, maxQuestions, pricePerQuestion: 150 });
       if (path === '/api/auth/login' && req.method === 'POST') {
         const { password } = z.object({ password: z.string().max(1024) }).parse(await body(req));
