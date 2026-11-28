@@ -6,7 +6,7 @@ const staged = process.argv.includes('--staged');
 const args = staged ? ['diff', '--cached', '--name-only', '-z'] : ['ls-files', '-z'];
 const files = execFileSync('git', args, { encoding: 'utf8' }).split('\0').filter(Boolean);
 const values = [];
-for (const name of ['OPENAI_API_KEY', 'APP_PASSWORD', 'SUPABASE_SECRET_KEY']) if (process.env[name]?.length >= 8) values.push(process.env[name]);
+for (const name of ['OPENAI_API_KEY', 'APP_PASSWORD', 'SUPABASE_SECRET_KEY', 'SUPABASE_SERVICE_ROLE_KEY']) if (process.env[name]?.length >= 8) values.push(process.env[name]);
 for (const path of ['.env.local', '.env']) if (existsSync(path)) {
   const data = parseEnv(readFileSync(path, 'utf8'));
   for (const [name, value] of Object.entries(data)) if (/KEY|SECRET|PASSWORD|TOKEN/.test(name) && value.length >= 8) values.push(value);

@@ -4,11 +4,17 @@ import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { PGlite } from '@electric-sql/pglite';
 import { createApp } from '../server.js';
-import { createSupabase } from '../lib/supabase.js';
+import { createSupabase, hostedSupabase } from '../lib/supabase.js';
 import { runNextStage } from '../lib/cloud-jobs.js';
 import { sampleSource } from '../lib/demo.js';
 
 const migration = await readFile(new URL('../supabase/migrations/20261128060000_tutor_hosting.sql', import.meta.url), 'utf8');
+
+test('hosting accepts Supabase integration aliases and requires a server key', () => {
+  const integrationEnv = { NEXT_PUBLIC_SUPABASE_URL: ' https://supabase.test/ ', SUPABASE_SERVICE_ROLE_KEY: ' unit-test-server-key ' };
+  assert.doesNotThrow(() => hostedSupabase(integrationEnv));
+  assert.throws(() => hostedSupabase({ SUPABASE_URL: integrationEnv.NEXT_PUBLIC_SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY: 'publishable' }));
+});
 
 async function migrate(t) {
   const db = new PGlite();
